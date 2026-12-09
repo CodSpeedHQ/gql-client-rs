@@ -52,15 +52,27 @@ impl GraphQLError {
 
   /// Check if the provided error code is equal to one of the error codes
   pub fn contains_error_code(&self, code: &str) -> bool {
-    self.json.as_ref().is_some_and(|errors| {
-      errors.iter().any(|err| {
-        err.extensions.as_ref().is_some_and(|ext| {
-          ext
-            .get("code")
-            .is_some_and(|val| val.as_str().unwrap_or_default() == code)
-        })
-      })
-    })
+    self.extensions_with_code(code).is_some()
+  }
+
+  /// Deserialize the `extensions` of the first error with the provided code.
+  ///
+  /// Returns `None` when no error has that code, and `Some(Err(_))` when its
+  /// `extensions` couldn't be deserialized into `T`.
+  pub fn extensions<T>(&self, code: &str) -> Option<Result<T, serde_json::Error>>
+  where
+    T: for<'de> Deserialize<'de>,
+  {
+    self.extensions_with_code(code).map(T::deserialize)
+  }
+
+  fn extensions_with_code(&self, code: &str) -> Option<&Map<String, serde_json::Value>> {
+    self
+      .json
+      .as_ref()?
+      .iter()
+      .filter_map(|err| err.extensions.as_ref())
+      .find(|ext| ext.get("code").and_then(serde_json::Value::as_str) == Some(code))
   }
 
   pub fn with_text(message: impl AsRef<str>) -> Self {
